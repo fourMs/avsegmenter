@@ -15,12 +15,23 @@ from . import vocab
 RECORD_SCHEMA_VERSION = "1.0"
 
 
-def load_curated(analysis_dir: Path) -> dict:
-    """``curated.json`` (new name) or ``metadata.json`` (what the pipeline has used so far)."""
+def load_curated(analysis_dir: Path, path: str | Path | None = None) -> dict:
+    """The curated overlay: ``path`` when given, else ``curated.json`` (or the older ``metadata.json``)
+    in the analysis folder, else the file the run was given with ``--metadata``, whose path
+    ``segments.json`` records as ``curated_source``. An explicit path that does not exist is an
+    error rather than an empty overlay."""
+    if path:
+        return json.loads(Path(path).read_text())
+    A = Path(analysis_dir)
     for name in ("curated.json", "metadata.json"):
-        p = Path(analysis_dir) / name
+        p = A / name
         if p.exists():
             return json.loads(p.read_text())
+    segs = A / "segments.json"
+    if segs.exists():
+        src = json.loads(segs.read_text()).get("curated_source")
+        if src and Path(src).exists():
+            return json.loads(Path(src).read_text())
     return {}
 
 
@@ -62,12 +73,14 @@ def _people(d: dict, curated: dict) -> list[dict]:
 
 
 def build_record(analysis_dir: Path, video_path: Path | None = None, base_url: str | None = None,
-                 identifier: str | None = None, with_checksum: bool = True, urn_prefix: str | None = None) -> dict:
+                 identifier: str | None = None, with_checksum: bool = True, urn_prefix: str | None = None,
+                 curated_path: str | Path | None = None) -> dict:
     """The canonical record. ``urn_prefix`` (or ``curated.json: urn_prefix``) namespaces the local identifiers,
-    e.g. ``urn:uio:imv``; the default is ``urn:avsegmenter``."""
+    e.g. ``urn:uio:imv``; the default is ``urn:avsegmenter``. ``curated_path`` names the curated overlay
+    where it does not sit in the analysis folder (see :func:`load_curated`)."""
     A = Path(analysis_dir)
     d = json.loads((A / "segments.json").read_text())
-    curated = load_curated(A)
+    curated = load_curated(A, curated_path)
     prefix = urn_prefix or curated.get("urn_prefix") or vocab.DEFAULT_URN_PREFIX
     tech = (d.get("video") or {}).get("tech") or {}
     video_file = d["video"]["file"]

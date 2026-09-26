@@ -13,6 +13,7 @@
 | `camera` | `hop_s`, `cuts[]`, `summary` (still / moving / cut shares), `n_shots` |
 | `tracks` | `level_db` at 1 Hz, `qom` at 1 Hz (camera motion masked) |
 | `programme` | the loaded acts, `aligned_to` (pieces / parts), `assignments` (part or piece id → act index), `how` (`name` where the act was named on a card or in the transcript, `order` where the running order filled a gap, `continues`), `not_detected` (acts nobody announced) |
+| `curated_source` | the path of the curated overlay the run was given with `--metadata`, which the exports read when no `curated.json` sits in the analysis folder |
 | `metadata` | the rights block as merged from `curated.json`: `license`, `license_url`, `rights_holder`, `privacy` (`level`, `reasons`, `note`, `suggested`), `copyrights[]`, `notes` |
 | `hierarchy`, `summary`, `videogram` | counts per level, seconds per class, the videogram file |
 | `quality` | `loudness` (EBU R128: `integrated_lufs`, `loudness_range_lu`, `true_peak_dbtp`, `momentary_lufs_1hz`) and `qc` (items with `id`, `outcome` pass / warning / info / not measured, counts and spans) |
@@ -28,6 +29,8 @@ A list of readings of the projection, `start`, `end`, `text`, `lines`, one entry
 act in each part. Delete the file and the run falls back to sound alone.
 
 ## `curated.json` (human; never written by the analysis)
+
+It sits in the analysis folder, or anywhere else when the run is given `--metadata`: the run records that path as `curated_source` in `segments.json`, and `avsegmenter refresh --metadata` names it again for a folder analysed before the field existed.
 
 All keys optional. Anything here wins over the automatic value and is listed in the record's provenance.
 

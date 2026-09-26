@@ -341,6 +341,7 @@ def run(video: Path, out_dir: Path, cfg: Config, video_url: str | None = None, t
         "video": {"file": video.name, "duration": round(duration, 2), "url": video_url or video.name,
                   "width": tech.get("width"), "height": tech.get("height"), "tech": tech},
         "metadata": metadata.rights_block(piece_dicts, user_meta, dets),
+        "curated_source": str(Path(metadata_path).resolve()) if metadata_path else None,
         "generated": _dt.datetime.now().isoformat(timespec="seconds"),
         "tools": _versions(),
         "config": {"win_s": cfg.win_s, "hop_s": cfg.hop_s, "weights": cfg.weights, "min_duration_s": cfg.min_duration_s},

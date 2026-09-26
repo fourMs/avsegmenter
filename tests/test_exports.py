@@ -104,3 +104,22 @@ def test_player_page_title_is_the_recording(tmp_path):
     html = export.write_player(_player_data(), tmp_path / "p.html", "d.mp4").read_text()
     assert "<title>Public defence: a thesis</title>" in html
     assert "Concert segments" not in html
+
+
+def test_curated_overlay_outside_the_analysis_folder(analysis, tmp_path):
+    """The overlay may live beside the recording rather than in the analysis folder: an explicit path
+    wins, the path the run recorded in segments.json is the fallback, and a missing explicit path
+    is an error rather than an empty overlay."""
+    (analysis / "curated.json").unlink()
+    outside = tmp_path / "curated.json"
+    outside.write_text(json.dumps({"title": "From outside", "venue": "Betong"}))
+    assert build_record(analysis)["descriptive"]["venue"] is None
+    rec = build_record(analysis, curated_path=outside)
+    assert rec["descriptive"]["title"] == "From outside" and rec["descriptive"]["venue"] == "Betong"
+    segs = json.loads((analysis / "segments.json").read_text()); segs["curated_source"] = str(outside)
+    (analysis / "segments.json").write_text(json.dumps(segs))
+    assert build_record(analysis)["descriptive"]["venue"] == "Betong"
+    write_all(analysis, curated_path=outside, log=lambda *a: None)
+    assert json.loads((analysis / "export" / "record.json").read_text())["descriptive"]["venue"] == "Betong"
+    with pytest.raises(FileNotFoundError):
+        build_record(analysis, curated_path=tmp_path / "missing.json")

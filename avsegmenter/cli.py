@@ -25,6 +25,7 @@ def _subcommand(argv) -> int | None:
         sp.add_argument("--id", default=None); sp.add_argument("--label", default=None); sp.add_argument("--author", default=None)
     if args[0] == "add-track":
         sp.add_argument("--unit", default=None); sp.add_argument("--hop", type=float, default=1.0)
+    sp.add_argument("--metadata", default=None, help="the curated overlay, where it does not sit in the analysis folder")
     a = sp.parse_args(args[1:])
     out = Path(a.out)
     if args[0] == "add-tier":
@@ -38,7 +39,7 @@ def _subcommand(argv) -> int | None:
     export.write_json(data, out / "segments.json")
     export.write_player(data, out / "player.html", data["video"].get("url") or data["video"]["file"])
     from .exports import write_all
-    write_all(out, None, base_url=data.get("base_url"), with_checksum=False, log=lambda *x: None)
+    write_all(out, None, base_url=data.get("base_url"), with_checksum=False, curated_path=a.metadata, log=lambda *x: None)
     print(f"refreshed {out}/segments.json, player.html and export/")
     return 0
 
@@ -169,7 +170,7 @@ def main(argv=None) -> int:
         from .exports import write_all
         print("exports:")
         write_all(out, video, base_url=a.video_url.rsplit("/", 1)[0] if (a.video_url and not a.base_url) else a.base_url,
-                  identifier=a.identifier, bag=a.bag, with_checksum=not a.no_checksum)
+                  identifier=a.identifier, bag=a.bag, with_checksum=not a.no_checksum, curated_path=a.metadata)
     return 0
 
 

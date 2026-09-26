@@ -19,9 +19,9 @@ from .mets import mets_xml
 
 
 def write_all(analysis_dir: Path, video_path: Path | None = None, base_url: str | None = None, identifier: str | None = None,
-              bag: bool = False, with_checksum: bool = True, log=print) -> dict:
+              bag: bool = False, with_checksum: bool = True, curated_path: str | Path | None = None, log=print) -> dict:
     A = Path(analysis_dir); out = A / "export"; out.mkdir(exist_ok=True)
-    rec = build_record(A, video_path, base_url, identifier, with_checksum=with_checksum)
+    rec = build_record(A, video_path, base_url, identifier, with_checksum=with_checksum, curated_path=curated_path)
     (out / "record.json").write_text(json.dumps(rec, ensure_ascii=False, indent=1))
     (out / "ebucore.xml").write_bytes(ebucore_xml(rec))
     (out / "manifest.json").write_text(json.dumps(iiif_manifest(rec), ensure_ascii=False, indent=1))

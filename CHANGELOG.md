@@ -62,6 +62,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   lists the demos. The published demos had been assembled by hand and had drifted from the code.
 
 ### Fixed
+- The exports read the curated overlay only from the analysis folder, so a run given
+  `--metadata ../curated.json`, which is where the event-folder layout keeps it, exported a record
+  with no date, venue, organisation or people while the rights block had them. The run now records
+  the overlay's path as `curated_source` in `segments.json`, `write_all` and `build_record` take a
+  `curated_path`, `avsegmenter refresh` takes `--metadata`, and `examples/build_demo.py` copies the
+  overlay from wherever the run read it.
+- `examples/build_demo.py` fed 10-bit frames to the H.264 encoder, which refuses them; the proxy
+  converts to 8-bit on the card (`scale_cuda=...:format=nv12`), which a 4K50 HEVC Main 10 concert
+  recording needed and 8-bit sources do not notice.
 - A voice arrives with its first exchange, not when it first holds the floor. An opponent opens with
   a greeting, a microphone check and a first question the candidate answers at length, and only
   some minutes in holds half of a five-minute window; the part boundary was landing there. The

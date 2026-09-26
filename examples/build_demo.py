@@ -41,7 +41,7 @@ def proxy(video: Path, out: Path, kind: str, height: int = 720, log=print) -> No
     # span, and is why the scaling rather than the encoder sets the pace of this pass.
     subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y",
                     "-hwaccel", "cuda", "-hwaccel_output_format", "cuda", "-i", str(video),
-                    "-vf", f"scale_cuda=-2:{height}", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr",
+                    "-vf", f"scale_cuda=-2:{height}:format=nv12", "-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr",
                     "-cq", "30", "-b:v", "2000k", "-maxrate", "4M", "-bufsize", "8M",
                     "-af", af, "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out)],
                    check=True)
@@ -94,6 +94,9 @@ def build(dest: Path, analysis: Path, video: Path | None, title: str, subtitle: 
     for f in COPY:
         if (analysis / f).exists():
             shutil.copy2(analysis / f, dest / f)
+    src = data.get("curated_source")
+    if not (analysis / "curated.json").exists() and src and Path(src).exists():
+        shutil.copy2(src, dest / "curated.json")          # the overlay the run was given with --metadata
     for d in COPY_DIRS:
         if (analysis / d).exists():
             shutil.copytree(analysis / d, dest / d, dirs_exist_ok=True)
