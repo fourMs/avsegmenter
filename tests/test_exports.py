@@ -7,7 +7,7 @@ from lxml import etree
 
 from avsegmenter import export
 from avsegmenter.exports import build_record, write_all
-from avsegmenter.exports.validate import validate_all, validate_bag
+from avsegmenter.exports.validate import validate_all, validate_bag, XSD_DIRS
 
 
 @pytest.fixture
@@ -67,6 +67,8 @@ def test_all_exports_are_written_and_well_formed(analysis):
     assert len(pr.xpath("//p:event", namespaces={"p": "http://www.loc.gov/premis/v3"})) == 3
     findings = validate_all(out)
     assert all(not [f for f in v if "not well-formed" in f or "missing" in f] for v in findings.values()), findings
+    if any((d / "ebucore.xsd").exists() for d in XSD_DIRS):      # the venue goes into location/name, an element-only type
+        assert findings["ebucore.xml"] == [], findings["ebucore.xml"]
     assert validate_bag(analysis / "bag") == []
     assert (analysis / "bag" / "data" / "concert.mp4").exists()
 

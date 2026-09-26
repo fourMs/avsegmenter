@@ -68,6 +68,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   the overlay's path as `curated_source` in `segments.json`, `write_all` and `build_record` take a
   `curated_path`, `avsegmenter refresh` takes `--metadata`, and `examples/build_demo.py` copies the
   overlay from wherever the run read it.
+- The venue went into EBUCore as the text of `location`, an element-only type, so a record with a
+  venue failed schema validation; it is now the `name` child.
 - `examples/build_demo.py` fed 10-bit frames to the H.264 encoder, which refuses them; the proxy
   converts to 8-bit on the card (`scale_cuda=...:format=nv12`), which a 4K50 HEVC Main 10 concert
   recording needed and 8-bit sources do not notice.

@@ -118,7 +118,7 @@ def ebucore_xml(rec: dict) -> bytes:
     if desc.get("language"):
         _e(_e(core, "language", typeLabel="main"), "language", desc["language"], ns=DC)
     if desc.get("venue"):
-        _e(_e(_e(core, "coverage"), "spatial"), "location", desc["venue"])
+        _e(_e(_e(_e(core, "coverage"), "spatial"), "location"), "name", desc["venue"])   # locationType is element-only
 
     # rights
     r = _e(core, "rights", typeLabel="licence")
