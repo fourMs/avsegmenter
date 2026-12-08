@@ -10,9 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   overwritten); then they are cut as one video with crossfades, the piece's title and performers in the
   lower left for the first seconds, and the sound brought to -16 LUFS with the gain and limiter `cut`
   gives music. Windows are scored on level against the piece, build and ambiscape novelty; a piece with
-  named performers is always taken and scored without the level term, since a solo sits over a softer
-  band; the last piece closes with its final bars and the first seconds of applause. `--pieces` names
-  the pieces by hand where the match to the running order failed.
+  named performers is taken from its first unbroken close shot (the person boxes): the director cuts to
+  the soloist while the solo is played, and the first such shot is the entry, where the theme is stated;
+  without a close shot it is scored without the level term, since a solo sits over a softer band; the last piece closes with its final bars and the first seconds of applause. `--pieces` names
+  the pieces by hand where the match to the running order failed; `--intro-image` and `--intro-line`
+  open with a poster and the event's name; titles are set in EB Garamond Italic where installed
+  (`--font` for another).
 - `avsegmenter.slides` and `avsegmenter --slides`: read the projected slides and use the title cards
   as part boundaries and act names. A hall that runs from a running order puts up a card when an act
   begins, with the work and the people in it. It is written rather than spoken, so it survives a

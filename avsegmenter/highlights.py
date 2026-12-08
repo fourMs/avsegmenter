@@ -48,6 +48,33 @@ def _level(analysis: Path) -> tuple[np.ndarray, np.ndarray]:
     return np.asarray(F["t_fast"], float), np.asarray(F["fast_db"], float)
 
 
+CLOSE_AREA = 0.18   #: a person box over this share of the frame is a close shot
+
+
+def close_runs(analysis: Path, start: float, end: float, min_s: float) -> list[tuple[float, float]]:
+    """Unbroken close shots inside [start, end): runs of seconds in which the largest person box
+    covers more than CLOSE_AREA of the frame (persons.json, 1 frame a second). At a concert the
+    director cuts to a close shot of a soloist while the solo is played, so these are where the
+    soloist is in the picture and playing; a run ends at a cut back to the wide shot."""
+    f = analysis / "persons.json"
+    if not f.exists():
+        return []
+    frames = json.loads(f.read_text()).get("frames", [])
+    runs, cur = [], None
+    for fr in frames:
+        t = float(fr["t"])
+        if not start <= t < end:
+            continue
+        big = max([(b[2] - b[0]) * (b[3] - b[1]) for b in fr.get("boxes", [])] or [0.0])
+        if big > CLOSE_AREA:
+            cur = [t, t] if cur is None else [cur[0], t]
+        elif cur is not None:
+            runs.append(tuple(cur)); cur = None
+    if cur is not None:
+        runs.append(tuple(cur))
+    return [(a, b + 1.0) for a, b in runs if b + 1.0 - a >= min_s]
+
+
 def _caption(pc: dict) -> str:
     plan = pc.get("plan") or {}
     title = plan.get("act") or pc.get("title") or ""
@@ -121,9 +148,15 @@ def choose(analysis: Path, total_s: float = 90.0, excerpt_s: float = 9.0, solo_s
     featured = [p for p in pieces if (p.get("plan") or {}).get("performers") and p is not last]
     others = [p for p in pieces if p not in featured and p is not last]
     for pc in featured:
+        # The first close shot long enough: the soloist's entry, which is where the theme is stated.
+        runs = close_runs(analysis, pc["start"], pc["end"], solo_s + 3.0)
+        if runs:
+            a = runs[0][0] + 2.0
+            spans.append(Span(pc["index"], pc["title"], a, a + solo_s, "named performers: the first unbroken close shot, from 2 s in", None, _caption(pc)))
+            continue
         r = best(pc, solo_s, use_level=False)
         if r:
-            spans.append(Span(pc["index"], pc["title"], r[0], r[0] + solo_s, "named performers in the running order; scored on build and change", r[1], _caption(pc)))
+            spans.append(Span(pc["index"], pc["title"], r[0], r[0] + solo_s, "named performers, no close shot found; scored on build and change", r[1], _caption(pc)))
     # the finale: its last bars and the start of the applause
     end = float(last["end"])
     spans.append(Span(last["index"], last["title"], max(last["start"], end - finale_s), end + applause_s, "last piece: final bars and applause", None, _caption(last)))
@@ -154,8 +187,13 @@ def write(analysis: Path, out: Path, **kw) -> dict:
     return h
 
 
-def _font() -> str | None:
-    for f in ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/Library/Fonts/Arial.ttf", "C:/Windows/Fonts/arial.ttf"):
+FONTS = ("/usr/share/fonts/truetype/ebgaramond/EBGaramond12-Italic.ttf",      # a book face suits a concert
+         "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+         "/Library/Fonts/Georgia Italic.ttf", "C:/Windows/Fonts/georgiai.ttf", "C:/Windows/Fonts/arial.ttf")
+
+
+def _font(font: str | None = None) -> str | None:
+    for f in ((font,) if font else ()) + FONTS:
         if Path(f).exists():
             return f
     return None
@@ -166,22 +204,41 @@ def _esc(text: str) -> str:
 
 
 def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5, captions: bool = True,
-                   height: int = 1080, hwaccel: bool = True, cq: int = 20, audio_filter: str = "") -> list[str]:
+                   height: int = 1080, hwaccel: bool = True, cq: int = 20, audio_filter: str = "",
+                   intro: dict | None = None, font: str | None = None) -> list[str]:
     """One ffmpeg call: each span as its own input, crossfaded into the next (picture and sound),
-    with the piece's title in the lower left for its first seconds."""
+    with the caption in the lower left while the excerpt plays. ``intro`` puts a card first:
+    ``{"image": path, "lines": [...], "seconds": 6}``, the image (a poster) on the left and the lines
+    beside it, over the sound of the first excerpt's opening."""
     cmd = ["ffmpeg", "-hide_banner", "-v", "error", "-y"]
     for s in spans:
         cmd += (["-hwaccel", "cuda"] if hwaccel else []) + ["-ss", f"{s['start']:.2f}", "-to", f"{s['end']:.2f}", "-i", str(video)]
-    font = _font() if captions else None
+    font = _font(font) if (captions or intro) else None
+    w = int(round(height * 16 / 9 / 2) * 2)
     fc, v_prev, a_prev, off = [], None, None, 0.0
+    if intro:
+        n = len(spans); secs = float(intro.get("seconds", 6.0))
+        cmd += ["-loop", "1", "-t", f"{secs:.2f}", "-i", str(intro["image"]),
+                "-f", "lavfi", "-t", f"{secs:.2f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        v = (f"color=c=0x101418:s={w}x{height}:d={secs:.2f}:r=50[bg{n}];[{n}:v]scale=-2:{int(height * 0.86)},setsar=1[im{n}];"
+             f"[bg{n}][im{n}]overlay=x=h*0.07:y=(H-h)/2:shortest=1")
+        for k, line in enumerate(intro.get("lines", [])):
+            size = 0.11 if k == 0 else 0.055
+            y = 0.28 + (0 if k == 0 else 0.10 + 0.08 * k)
+            v += (f",drawtext=fontfile={font}:text='{_esc(line)}':x=w*0.47:y=h*{y:.3f}:fontsize=h*{size}"
+                  f":fontcolor=0xf3ead8")
+        fc.append(v + f",format=yuv420p,fps=50,setpts=PTS-STARTPTS[v{n}]")
+        fc.append(f"[{n + 1}:a]asetpts=PTS-STARTPTS[a{n}]")
+        v_prev, a_prev, off = f"v{n}", f"a{n}", secs
     for i, s in enumerate(spans):
+        dur = s["end"] - s["start"]
         v = f"[{i}:v]scale=-2:{height},fps=50,format=yuv420p,setpts=PTS-STARTPTS"
-        if font and s.get("caption"):
-            v += (f",drawtext=fontfile={font}:text='{_esc(s['caption'])}':x=h*0.05:y=h*0.88:fontsize=h*0.035"
-                  f":fontcolor=white:box=1:boxcolor=black@0.45:boxborderw=12:enable='between(t,0.6,4.5)'")
+        if captions and font and s.get("caption"):
+            v += (f",drawtext=fontfile={font}:text='{_esc(s['caption'])}':x=h*0.05:y=h*0.87:fontsize=h*0.048"
+                  f":fontcolor=0xf3ead8:box=1:boxcolor=black@0.35:boxborderw=14:shadowcolor=black@0.8:shadowx=2:shadowy=2"
+                  f":alpha='if(lt(t,0.8),0,if(lt(t,1.6),t-0.8,if(gt(t,{dur - 1.4:.2f}),max(0,({dur - 0.6:.2f}-t)/0.8),1)))'")
         fc.append(v + f"[v{i}]")
         fc.append(f"[{i}:a]aresample=48000,asetpts=PTS-STARTPTS[a{i}]")
-        dur = s["end"] - s["start"]
         if v_prev is None:
             v_prev, a_prev, off = f"v{i}", f"a{i}", dur
             continue
@@ -198,14 +255,16 @@ def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5,
 
 
 def render(video: Path, highlights: Path, out: Path, target: mastering.Target = mastering.Target(),
-           captions: bool = True, hwaccel: bool = True, log=print) -> dict:
+           captions: bool = True, hwaccel: bool = True, log=print, intro: dict | None = None,
+           font: str | None = None) -> dict:
     """Cut the spans in highlights.json, then bring the result to the loudness target in a second
     pass on the sound only (the picture is copied). Music: a gain and a limiter that should not
     engage, as ``avsegmenter cut`` treats music."""
     h = json.loads(highlights.read_text())
     spans = h["spans"]
     tmp = out.with_suffix(".tmp.mp4")
-    subprocess.run(render_command(video, spans, tmp, captions=captions, hwaccel=hwaccel), check=True)
+    intro = intro or h.get("intro")
+    subprocess.run(render_command(video, spans, tmp, captions=captions, hwaccel=hwaccel, intro=intro, font=font), check=True)
     pre = mastering.prefilter("music", target)
     r = subprocess.run(mastering.measure_command(tmp, 0, 1e9, pre, target), capture_output=True, text=True, check=True)
     m = mastering.parse_measurement(r.stderr)

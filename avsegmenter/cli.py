@@ -67,6 +67,10 @@ def _highlights(args) -> int:
     sp.add_argument("--choose-only", action="store_true", help="write highlights.json and stop")
     sp.add_argument("--render-only", action="store_true", help="cut highlights.json as it stands")
     sp.add_argument("--no-captions", action="store_true", help="no titles on the picture")
+    sp.add_argument("--intro-image", default=None, help="a poster or title image for an opening card")
+    sp.add_argument("--intro-line", action="append", default=[], help="a line of text on the opening card, repeatable; the first is the title")
+    sp.add_argument("--intro-seconds", type=float, default=5.0)
+    sp.add_argument("--font", default=None, help="a .ttf or .otf for the titles (default: EB Garamond Italic where installed)")
     sp.add_argument("--target", type=float, default=-16.0, help="integrated loudness in LUFS")
     sp.add_argument("--no-hwaccel", action="store_true", help="decode and encode on the CPU")
     a = sp.parse_args(args)
@@ -88,8 +92,9 @@ def _highlights(args) -> int:
     if not video.exists():
         sp.error(f"cannot find the recording at {video}; pass --video")
     dest = Path(a.output) if a.output else out.parent / "highlights.mp4"
+    intro = ({"image": a.intro_image, "lines": a.intro_line, "seconds": a.intro_seconds} if a.intro_image else None)
     hl.render(video, hfile, dest, target=mastering.Target(i=a.target), captions=not a.no_captions,
-              hwaccel=not a.no_hwaccel)
+              hwaccel=not a.no_hwaccel, intro=intro, font=a.font)
     return 0
 
 
