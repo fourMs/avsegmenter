@@ -218,8 +218,11 @@ def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5,
     fc, v_prev, a_prev, off = [], None, None, 0.0
     if intro:
         n = len(spans); secs = float(intro.get("seconds", 6.0))
-        cmd += ["-loop", "1", "-t", f"{secs:.2f}", "-i", str(intro["image"]),
-                "-f", "lavfi", "-t", f"{secs:.2f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        cmd += ["-loop", "1", "-t", f"{secs:.2f}", "-i", str(intro["image"])]
+        if intro.get("sound_from") is not None:     # the hall before the music, faded in under the card
+            cmd += ["-ss", f"{float(intro['sound_from']):.2f}", "-t", f"{secs:.2f}", "-i", str(video)]
+        else:
+            cmd += ["-f", "lavfi", "-t", f"{secs:.2f}", "-i", "anullsrc=r=48000:cl=stereo"]
         v = (f"color=c=0x101418:s={w}x{height}:d={secs:.2f}:r=50[bg{n}];[{n}:v]scale=-2:{int(height * 0.86)},setsar=1[im{n}];"
              f"[bg{n}][im{n}]overlay=x=h*0.07:y=(H-h)/2:shortest=1")
         for k, line in enumerate(intro.get("lines", [])):
@@ -228,7 +231,7 @@ def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5,
             v += (f",drawtext=fontfile={font}:text='{_esc(line)}':x=w*0.47:y=h*{y:.3f}:fontsize=h*{size}"
                   f":fontcolor=0xf3ead8")
         fc.append(v + f",format=yuv420p,fps=50,setpts=PTS-STARTPTS[v{n}]")
-        fc.append(f"[{n + 1}:a]asetpts=PTS-STARTPTS[a{n}]")
+        fc.append(f"[{n + 1}:a]aresample=48000,asetpts=PTS-STARTPTS,afade=t=in:d={min(2.5, secs / 2):.2f}[a{n}]")
         v_prev, a_prev, off = f"v{n}", f"a{n}", secs
     for i, s in enumerate(spans):
         dur = s["end"] - s["start"]
