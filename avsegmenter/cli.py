@@ -70,6 +70,7 @@ def _highlights(args) -> int:
     sp.add_argument("--intro-image", default=None, help="a poster or title image for an opening card")
     sp.add_argument("--intro-line", action="append", default=[], help="a line of text on the opening card, repeatable; the first is the title")
     sp.add_argument("--intro-seconds", type=float, default=5.0)
+    sp.add_argument("--fade-out", type=float, default=1.0, help="seconds of fade at the end (picture and sound), over the applause")
     sp.add_argument("--intro-sound-from", type=float, default=None, help="seconds into the recording where the opening card's sound starts (the hall before the music); silence if not given")
     sp.add_argument("--font", default=None, help="a .ttf or .otf for the titles (default: EB Garamond Italic where installed)")
     sp.add_argument("--target", type=float, default=-16.0, help="integrated loudness in LUFS")
@@ -96,7 +97,7 @@ def _highlights(args) -> int:
     intro = ({"image": a.intro_image, "lines": a.intro_line, "seconds": a.intro_seconds,
               "sound_from": a.intro_sound_from} if a.intro_image else None)
     hl.render(video, hfile, dest, target=mastering.Target(i=a.target), captions=not a.no_captions,
-              hwaccel=not a.no_hwaccel, intro=intro, font=a.font)
+              hwaccel=not a.no_hwaccel, intro=intro, font=a.font, fade_out=a.fade_out)
     return 0
 
 

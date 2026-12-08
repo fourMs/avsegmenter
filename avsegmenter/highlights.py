@@ -205,7 +205,7 @@ def _esc(text: str) -> str:
 
 def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5, captions: bool = True,
                    height: int = 1080, hwaccel: bool = True, cq: int = 20, audio_filter: str = "",
-                   intro: dict | None = None, font: str | None = None) -> list[str]:
+                   intro: dict | None = None, font: str | None = None, fade_out: float = 1.0) -> list[str]:
     """One ffmpeg call: each span as its own input, crossfaded into the next (picture and sound),
     with the caption in the lower left while the excerpt plays. ``intro`` puts a card first:
     ``{"image": path, "lines": [...], "seconds": 6}``, the image (a poster) on the left and the lines
@@ -249,8 +249,8 @@ def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5,
         fc.append(f"[{v_prev}][v{i}]xfade=transition=fade:duration={fade}:offset={off:.2f}[vx{i}]")
         fc.append(f"[{a_prev}][a{i}]acrossfade=d={fade}[ax{i}]")
         v_prev, a_prev, off = f"vx{i}", f"ax{i}", off + dur
-    fc.append(f"[{v_prev}]fade=t=in:d=0.4,fade=t=out:st={off - 0.8:.2f}:d=0.8[vout]")
-    fc.append(f"[{a_prev}]afade=t=in:d=0.3,afade=t=out:st={off - 1.0:.2f}:d=1.0{',' + audio_filter if audio_filter else ''}[aout]")
+    fc.append(f"[{v_prev}]fade=t=in:d=0.4,fade=t=out:st={off - fade_out:.2f}:d={fade_out:.2f}[vout]")
+    fc.append(f"[{a_prev}]afade=t=in:d=0.3,afade=t=out:st={off - fade_out:.2f}:d={fade_out:.2f}{',' + audio_filter if audio_filter else ''}[aout]")
     enc = (["-c:v", "h264_nvenc", "-preset", "p6", "-rc", "vbr", "-cq", str(cq), "-b:v", "0"] if hwaccel
            else ["-c:v", "libx264", "-crf", str(cq - 2), "-preset", "slow"])
     return cmd + ["-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "[aout]"] + enc + \
@@ -259,7 +259,7 @@ def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5,
 
 def render(video: Path, highlights: Path, out: Path, target: mastering.Target = mastering.Target(),
            captions: bool = True, hwaccel: bool = True, log=print, intro: dict | None = None,
-           font: str | None = None) -> dict:
+           font: str | None = None, fade_out: float = 1.0) -> dict:
     """Cut the spans in highlights.json, then bring the result to the loudness target in a second
     pass on the sound only (the picture is copied). Music: a gain and a limiter that should not
     engage, as ``avsegmenter cut`` treats music."""
@@ -267,7 +267,7 @@ def render(video: Path, highlights: Path, out: Path, target: mastering.Target = 
     spans = h["spans"]
     tmp = out.with_suffix(".tmp.mp4")
     intro = intro or h.get("intro")
-    subprocess.run(render_command(video, spans, tmp, captions=captions, hwaccel=hwaccel, intro=intro, font=font), check=True)
+    subprocess.run(render_command(video, spans, tmp, captions=captions, hwaccel=hwaccel, intro=intro, font=font, fade_out=fade_out), check=True)
     pre = mastering.prefilter("music", target)
     r = subprocess.run(mastering.measure_command(tmp, 0, 1e9, pre, target), capture_output=True, text=True, check=True)
     m = mastering.parse_measurement(r.stderr)
