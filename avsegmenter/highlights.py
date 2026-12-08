@@ -259,7 +259,7 @@ def render_command(video: Path, spans: list[dict], out: Path, fade: float = 0.5,
 
 def render(video: Path, highlights: Path, out: Path, target: mastering.Target = mastering.Target(),
            captions: bool = True, hwaccel: bool = True, log=print, intro: dict | None = None,
-           font: str | None = None, fade_out: float = 1.0) -> dict:
+           font: str | None = None, fade_out: float = 1.0, height: int = 1080) -> dict:
     """Cut the spans in highlights.json, then bring the result to the loudness target in a second
     pass on the sound only (the picture is copied). Music: a gain and a limiter that should not
     engage, as ``avsegmenter cut`` treats music."""
@@ -267,7 +267,7 @@ def render(video: Path, highlights: Path, out: Path, target: mastering.Target = 
     spans = h["spans"]
     tmp = out.with_suffix(".tmp.mp4")
     intro = intro or h.get("intro")
-    subprocess.run(render_command(video, spans, tmp, captions=captions, hwaccel=hwaccel, intro=intro, font=font, fade_out=fade_out), check=True)
+    subprocess.run(render_command(video, spans, tmp, captions=captions, hwaccel=hwaccel, intro=intro, font=font, fade_out=fade_out, height=height), check=True)
     pre = mastering.prefilter("music", target)
     r = subprocess.run(mastering.measure_command(tmp, 0, 1e9, pre, target), capture_output=True, text=True, check=True)
     m = mastering.parse_measurement(r.stderr)

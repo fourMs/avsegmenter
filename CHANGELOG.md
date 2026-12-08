@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- `avsegmenter.conform`: rebuild a vision-mixed programme from the cameras' own cards for chosen
+  windows. Every programme frame is labelled with the camera whose frame matches it (offsets
+  refined to the frame from the pictures), the shots are cut from the cards at full resolution and
+  the programme's sound laid under them; `remap` moves highlight spans onto the result. With
+  `highlights --height 2160` this gives a 4K highlights video that keeps the director's cuts.
+- `highlights --height`: the picture height of the render (default 1080).
+- `docs/highlights.md`: the whole procedure for a concert's highlights, with the checks learnt on
+  the Uranienborg concert of 8 December 2026.
 - `avsegmenter highlights`: a short highlights video from an analysed concert. The excerpts are
   chosen first and written to `highlights.json`, which a person can edit (`"edited": true` is never
   overwritten); then they are cut as one video with crossfades, the piece's title and performers in the

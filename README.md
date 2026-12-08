@@ -44,6 +44,9 @@ avsegmenter captions analysis --index trim/parts.json   # captions for files cut
 avsegmenter highlights analysis --pieces pieces.json --programme acts.json   # 1-2 min of excerpts, editable
 ```
 
+The whole highlights procedure, from naming the pieces to a 4K render conformed from the camera
+cards (`avsegmenter.conform`), is in `docs/highlights.md`.
+
 `avsegmenter cut` writes one file per part from an analysis, each measured and brought to a
 loudness target, with the treatment the part deserves. A part that is mostly speech is levelled
 first, because people sharing one microphone in a room arrive at different levels: on the two
