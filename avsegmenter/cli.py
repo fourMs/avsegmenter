@@ -12,12 +12,14 @@ def _subcommand(argv) -> int | None:
     from pathlib import Path
     from . import research, export
     args = list(sys.argv[1:] if argv is None else argv)
-    if not args or args[0] not in ("add-tier", "add-track", "refresh", "cut", "captions"):
+    if not args or args[0] not in ("add-tier", "add-track", "refresh", "cut", "captions", "highlights"):
         return None
     if args[0] == "cut":
         return _cut(args[1:])
     if args[0] == "captions":
         return _captions(args[1:])
+    if args[0] == "highlights":
+        return _highlights(args[1:])
     sp = argparse.ArgumentParser(prog=f"avsegmenter {args[0]}")
     sp.add_argument("out", help="the analysis folder")
     if args[0] in ("add-tier", "add-track"):
@@ -41,6 +43,53 @@ def _subcommand(argv) -> int | None:
     from .exports import write_all
     write_all(out, None, base_url=data.get("base_url"), with_checksum=False, curated_path=a.metadata, log=lambda *x: None)
     print(f"refreshed {out}/segments.json, player.html and export/")
+    return 0
+
+
+def _highlights(args) -> int:
+    """``avsegmenter highlights OUT``: choose excerpts into highlights.json, then cut them as one video.
+
+    The choice is written first and can be edited; an edited file (``"edited": true``) is never
+    overwritten, and ``--render-only`` cuts it as it stands."""
+    import json
+    from . import highlights as hl, mastering
+    sp = argparse.ArgumentParser(prog="avsegmenter highlights")
+    sp.add_argument("out", help="the analysis folder")
+    sp.add_argument("--video", default=None, help="the recording to cut from (default: the one the analysis names)")
+    sp.add_argument("--file", default=None, help="the spans (default: <out>/highlights.json)")
+    sp.add_argument("--output", default=None, help="the video (default: <out>/../highlights.mp4)")
+    sp.add_argument("--total", type=float, default=90.0, help="target length in seconds, before crossfades")
+    sp.add_argument("--excerpt", type=float, default=9.0, help="seconds per piece")
+    sp.add_argument("--solo", type=float, default=14.0, help="seconds for a piece with named performers")
+    sp.add_argument("--finale", type=float, default=16.0, help="seconds of the last piece's ending")
+    sp.add_argument("--pieces", default=None, help='JSON {"pieces": {"<index>": "<act>"}} naming the pieces by hand; pieces not listed are left out')
+    sp.add_argument("--programme", default=None, help="running order (.json or .docx), for the performers of each act named in --pieces")
+    sp.add_argument("--choose-only", action="store_true", help="write highlights.json and stop")
+    sp.add_argument("--render-only", action="store_true", help="cut highlights.json as it stands")
+    sp.add_argument("--no-captions", action="store_true", help="no titles on the picture")
+    sp.add_argument("--target", type=float, default=-16.0, help="integrated loudness in LUFS")
+    sp.add_argument("--no-hwaccel", action="store_true", help="decode and encode on the CPU")
+    a = sp.parse_args(args)
+    out = Path(a.out)
+    data = json.loads((out / "segments.json").read_text())
+    hfile = Path(a.file) if a.file else out / "highlights.json"
+    if not a.render_only:
+        from . import programme as prog
+        mapping = json.loads(Path(a.pieces).read_text()) if a.pieces else None
+        acts = prog.load_programme(Path(a.programme)) if a.programme else []
+        h = hl.write(out, hfile, total_s=a.total, excerpt_s=a.excerpt, solo_s=a.solo, finale_s=a.finale,
+                     mapping=mapping, acts=acts)
+        for s in h["spans"]:
+            print(f"  {s['start']:8.1f}-{s['end']:8.1f}  {s['title'][:50]:50s} {s['reason']}")
+        print(f"{len(h['spans'])} spans, {h['total_s']} s, in {hfile}")
+    if a.choose_only:
+        return 0
+    video = Path(a.video) if a.video else Path(data["video"].get("url") or out.parent / data["video"]["file"])
+    if not video.exists():
+        sp.error(f"cannot find the recording at {video}; pass --video")
+    dest = Path(a.output) if a.output else out.parent / "highlights.mp4"
+    hl.render(video, hfile, dest, target=mastering.Target(i=a.target), captions=not a.no_captions,
+              hwaccel=not a.no_hwaccel)
     return 0
 
 

@@ -41,6 +41,7 @@ avsegmenter concert.mp4 -o analysis --programme kjoreplan.docx --metadata curate
 avsegmenter defence.mp4 -o analysis --profile talk --programme acts.json --metadata curated.json --no-checksum
 avsegmenter cut analysis --stem laczko          # one file per part, levelled, with its own .vtt
 avsegmenter captions analysis --index trim/parts.json   # captions for files cut elsewhere
+avsegmenter highlights analysis --pieces pieces.json --programme acts.json   # 1-2 min of excerpts, editable
 ```
 
 `avsegmenter cut` writes one file per part from an analysis, each measured and brought to a
