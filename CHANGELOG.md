@@ -10,7 +10,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   refined to the frame from the pictures), the shots are cut from the cards at full resolution and
   the programme's sound laid under them; `remap` moves highlight spans onto the result. With
   `highlights --height 2160` this gives a 4K highlights video that keeps the director's cuts.
-- `highlights --height`: the picture height of the render (default 1080).
+- `highlights --height`: the picture height of the render (default 1080). Above 1080p, or with
+  `--segmented`, the video is made excerpt by excerpt (`render_segmented`), each crossfade its own
+  short encode, so memory stays near 1 GB where the one-graph render needed more than 14 GB at 2160p.
 - `docs/highlights.md`: the whole procedure for a concert's highlights, with the checks learnt on
   the Uranienborg concert of 8 December 2026.
 - `avsegmenter highlights`: a short highlights video from an analysed concert. The excerpts are

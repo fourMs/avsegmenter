@@ -66,6 +66,7 @@ def _highlights(args) -> int:
     sp.add_argument("--programme", default=None, help="running order (.json or .docx), for the performers of each act named in --pieces")
     sp.add_argument("--choose-only", action="store_true", help="write highlights.json and stop")
     sp.add_argument("--render-only", action="store_true", help="cut highlights.json as it stands")
+    sp.add_argument("--segmented", action="store_true", help="render excerpt by excerpt with flat memory (automatic above 1080p)")
     sp.add_argument("--height", type=int, default=1080, help="picture height of the result (2160 for 4K from a conformed source)")
     sp.add_argument("--no-captions", action="store_true", help="no titles on the picture")
     sp.add_argument("--intro-image", default=None, help="a poster or title image for an opening card")
@@ -97,8 +98,10 @@ def _highlights(args) -> int:
     dest = Path(a.output) if a.output else out.parent / "highlights.mp4"
     intro = ({"image": a.intro_image, "lines": a.intro_line, "seconds": a.intro_seconds,
               "sound_from": a.intro_sound_from} if a.intro_image else None)
-    hl.render(video, hfile, dest, target=mastering.Target(i=a.target), captions=not a.no_captions,
-              hwaccel=not a.no_hwaccel, intro=intro, font=a.font, fade_out=a.fade_out, height=a.height)
+    # above 1080p the one-graph render holds every excerpt's frames at once; render in pieces
+    fn = hl.render_segmented if (a.segmented or a.height > 1080) else hl.render
+    fn(video, hfile, dest, target=mastering.Target(i=a.target), captions=not a.no_captions,
+       hwaccel=not a.no_hwaccel, intro=intro, font=a.font, fade_out=a.fade_out, height=a.height)
     return 0
 
 

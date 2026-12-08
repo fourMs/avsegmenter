@@ -277,3 +277,118 @@ def render(video: Path, highlights: Path, out: Path, target: mastering.Target = 
     tmp.unlink()
     log(f"  {out.name}: {len(spans)} excerpts, {h['total_s']} s before crossfades, measured {m['input_i']} LUFS")
     return {"file": out.name, "measured_lufs": float(m["input_i"]), "spans": len(spans)}
+
+
+def _clip_chains(video: Path, s: dict | None, intro: dict | None, height: int, font: str | None,
+                 captions: bool, hwaccel: bool, base: int) -> tuple[list[str], str, str, float]:
+    """Inputs and filter chains for one clip, an excerpt ``s`` or the opening card ``intro``, on
+    the clip's own clock from 0. Returns (input args, video chain, audio chain, duration); the
+    chains start at input ``base`` and carry no output label."""
+    w = int(round(height * 16 / 9 / 2) * 2)
+    if intro is not None:
+        secs = float(intro.get("seconds", 6.0))
+        args = ["-loop", "1", "-t", f"{secs:.2f}", "-i", str(intro["image"])]
+        if intro.get("sound_from") is not None:
+            args += ["-ss", f"{float(intro['sound_from']):.2f}", "-t", f"{secs:.2f}", "-i", str(video)]
+        else:
+            args += ["-f", "lavfi", "-t", f"{secs:.2f}", "-i", "anullsrc=r=48000:cl=stereo"]
+        v = (f"color=c=0x101418:s={w}x{height}:d={secs:.2f}:r=50[bg{base}];[{base}:v]scale=-2:{int(height * 0.86)},"
+             f"setsar=1[im{base}];[bg{base}][im{base}]overlay=x=h*0.07:y=(H-h)/2:shortest=1")
+        for k, line in enumerate(intro.get("lines", [])):
+            size = 0.11 if k == 0 else 0.055
+            y = 0.28 + (0 if k == 0 else 0.10 + 0.08 * k)
+            v += f",drawtext=fontfile={font}:text='{_esc(line)}':x=w*0.47:y=h*{y:.3f}:fontsize=h*{size}:fontcolor=0xf3ead8"
+        v += ",format=yuv420p,fps=50,setpts=PTS-STARTPTS"
+        a = f"[{base + 1}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,afade=t=in:d={min(2.5, secs / 2):.2f}"
+        return args, v, a, secs
+    dur = s["end"] - s["start"]
+    args = (["-hwaccel", "cuda"] if hwaccel else []) + ["-ss", f"{s['start']:.2f}", "-to", f"{s['end']:.2f}", "-i", str(video)]
+    v = f"[{base}:v]scale=-2:{height},fps=50,format=yuv420p,setpts=PTS-STARTPTS"
+    if captions and font and s.get("caption"):
+        v += (f",drawtext=fontfile={font}:text='{_esc(s['caption'])}':x=h*0.05:y=h*0.87:fontsize=h*0.048"
+              f":fontcolor=0xf3ead8:box=1:boxcolor=black@0.35:boxborderw=14:shadowcolor=black@0.8:shadowx=2:shadowy=2"
+              f":alpha='if(lt(t,0.8),0,if(lt(t,1.6),t-0.8,if(gt(t,{dur - 1.4:.2f}),max(0,({dur - 0.6:.2f}-t)/0.8),1)))'")
+    a = f"[{base}:a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS"
+    return args, v, a, dur
+
+
+def render_segmented(video: Path, highlights: Path, out: Path, target: mastering.Target = mastering.Target(),
+                     captions: bool = True, hwaccel: bool = True, log=print, intro: dict | None = None,
+                     font: str | None = None, fade_out: float = 1.0, height: int = 2160, fade: float = 0.5,
+                     cq: int = 20) -> dict:
+    """The same video as :func:`render`, made in pieces so that memory stays flat at any size.
+
+    :func:`render` decodes every excerpt at once in one filter graph, which at 2160p holds more
+    than 14 GB of frames. Here each excerpt's middle and each crossfade (the last ``fade`` seconds
+    of one excerpt over the first of the next) is its own short encode, with at most two inputs,
+    and the pieces are joined without re-encoding. Captions, fades and the opening card are the
+    same as in :func:`render`; the result differs only by the encoder's own frame decisions.
+    """
+    h = json.loads(highlights.read_text())
+    intro = intro or h.get("intro")
+    font = _font(font) if (captions or intro) else None
+    clips = ([("intro", None)] if intro else []) + [("span", s) for s in h["spans"]]
+    tmpdir = out.with_suffix(".parts"); tmpdir.mkdir(exist_ok=True)
+    enc = (["-c:v", "h264_nvenc", "-preset", "p6", "-rc", "vbr", "-cq", str(cq), "-b:v", "0", "-g", "50", "-bf", "0"]
+           if hwaccel else ["-c:v", "libx264", "-crf", str(cq - 2), "-preset", "slow", "-g", "50", "-bf", "0"])
+    durs = [_clip_chains(video, s, intro if k == "intro" else None, height, font, captions, hwaccel, 0)[3] for k, s in clips]
+    total = sum(durs) - fade * (len(clips) - 1)
+    pieces, t_out = [], 0.0
+
+    def seg(parts: list[tuple[int, float, float]], name: str, t_at: float):
+        """Encode clip ``i`` from ``a`` to ``b`` (one part) or a crossfade of two parts."""
+        args, fc = [], []
+        for j, (i, a, b) in enumerate(parts):
+            k, s = clips[i]
+            ia, v, au, _ = _clip_chains(video, s, intro if k == "intro" else None, height, font, captions, hwaccel, len(args_inputs(args)))
+            args += ia
+            fc.append(f"{v},trim=start={a:.4f}:end={b:.4f},setpts=PTS-STARTPTS[v{j}]")
+            fc.append(f"{au},atrim=start={a:.4f}:end={b:.4f},asetpts=PTS-STARTPTS[a{j}]")
+        if len(parts) == 2:
+            fc.append(f"[v0][v1]xfade=transition=fade:duration={fade}:offset=0[vv]")
+            fc.append(f"[a0][a1]acrossfade=d={fade}[aa]")
+        else:
+            fc.append("[v0]null[vv]"); fc.append("[a0]anull[aa]")
+        d = min(b - a for _, a, b in parts)
+        vf, af = [], []
+        if t_at < 0.4:
+            vf.append("fade=t=in:d=0.4"); af.append("afade=t=in:d=0.3")
+        if t_at + d > total - fade_out:
+            st = max(0.0, total - fade_out - t_at)
+            vf.append(f"fade=t=out:st={st:.3f}:d={fade_out:.2f}"); af.append(f"afade=t=out:st={st:.3f}:d={fade_out:.2f}")
+        fc.append(f"[vv]{','.join(vf) or 'null'}[vout]"); fc.append(f"[aa]{','.join(af) or 'anull'}[aout]")
+        p = tmpdir / f"{name}.mkv"
+        subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y"] + args +
+                       ["-filter_complex", ";".join(fc), "-map", "[vout]", "-map", "[aout]"] + enc +
+                       ["-c:a", "pcm_s16le", "-t", f"{d:.4f}", str(p)], check=True)
+        pieces.append(p)
+        return d
+
+    for i, d in enumerate(durs):
+        a = fade if i > 0 else 0.0
+        b = d - fade if i < len(durs) - 1 else d
+        t_out += seg([(i, a, b)], f"{i:02d}-body", t_out)
+        if i < len(durs) - 1:
+            t_out += seg([(i, d - fade, d), (i + 1, 0.0, fade)], f"{i:02d}-xfade", t_out)
+        log(f"  piece {i + 1}/{len(durs)} done")
+    lst = tmpdir / "list.txt"
+    lst.write_text("".join(f"file '{p}'\n" for p in pieces))
+    joined = tmpdir / "joined.mkv"
+    subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
+                    "-c", "copy", str(joined)], check=True)
+    pre = mastering.prefilter("music", target)
+    r = subprocess.run(mastering.measure_command(joined, 0, 1e9, pre, target), capture_output=True, text=True, check=True)
+    m = mastering.parse_measurement(r.stderr)
+    subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-i", str(joined), "-c:v", "copy",
+                    "-af", f"{pre},{mastering._loudnorm(target, m)}", "-c:a", "aac", "-b:a", "192k",
+                    "-movflags", "+faststart", str(out)], check=True)
+    for p in pieces + [joined, lst]:
+        p.unlink()
+    tmpdir.rmdir()
+    log(f"  {out.name}: {len(h['spans'])} excerpts, {round(total, 2)} s, measured {m['input_i']} LUFS (segmented)")
+    return {"file": out.name, "measured_lufs": float(m["input_i"]), "spans": len(h["spans"]), "seconds": round(total, 2)}
+
+
+def args_inputs(args: list[str]) -> list[str]:
+    """The ``-i`` values in an ffmpeg argument list, to number the next input."""
+    return [args[i + 1] for i, x in enumerate(args) if x == "-i"]

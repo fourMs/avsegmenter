@@ -28,3 +28,8 @@ def test_match_leaves_padding_unmatched():
     cam[10:] = np.random.default_rng(1).normal(size=(10, conform.H, conform.W))
     r = conform.match(cam[10:20], cam, 0)
     assert np.isnan(r[:10]).all()
+
+
+def test_args_inputs_numbers_the_inputs():
+    from avsegmenter.highlights import args_inputs
+    assert args_inputs(["-loop", "1", "-i", "a.jpg", "-ss", "3", "-i", "b.mp4"]) == ["a.jpg", "b.mp4"]

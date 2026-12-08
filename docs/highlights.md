@@ -94,6 +94,12 @@ and the render is then
     avsegmenter highlights analysis --render-only --file analysis/highlights-4k.json \
       --video program4k.mov --height 2160 --intro-sound-from <remapped> ...
 
+Above 1080p the render goes excerpt by excerpt (`render_segmented`, or `--segmented` at any
+size): each excerpt's middle and each 0.5 s crossfade is its own short encode, and the pieces are
+joined without re-encoding. The one-graph render decodes every excerpt at once; at 2160p it held
+14 GB of frames, filled the swap and had to be stopped. The segmented render of the same cut
+peaks at about 1 GB.
+
 ## 6. What went wrong once, so check it
 
 - A camera started after the concert: camera 2 began 68 s in. Any comparison or conform must start
