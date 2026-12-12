@@ -64,9 +64,11 @@ def _highlights(args) -> int:
     sp.add_argument("--finale", type=float, default=16.0, help="seconds of the last piece's ending")
     sp.add_argument("--pieces", default=None, help='JSON {"pieces": {"<index>": "<act>"}} naming the pieces by hand; pieces not listed are left out')
     sp.add_argument("--programme", default=None, help="running order (.json or .docx), for the performers of each act named in --pieces")
+    sp.add_argument("--clips", default=None, help="a folder of files cut from the recording and named by title; names the pieces from them (writes <out>/pieces-from-clips.json) unless --pieces is given")
+    sp.add_argument("--check", action="store_true", help="look for black picture in every span and draw contact sheets in <out>/check; exit 1 if any span has black")
     sp.add_argument("--choose-only", action="store_true", help="write highlights.json and stop")
     sp.add_argument("--render-only", action="store_true", help="cut highlights.json as it stands")
-    sp.add_argument("--segmented", action="store_true", help="render excerpt by excerpt with flat memory (automatic above 1080p)")
+    sp.add_argument("--segmented", action="store_true", help="render excerpt by excerpt with flat memory (automatic above 1080p or 10 excerpts)")
     sp.add_argument("--height", type=int, default=1080, help="picture height of the result (2160 for 4K from a conformed source)")
     sp.add_argument("--no-captions", action="store_true", help="no titles on the picture")
     sp.add_argument("--intro-image", default=None, help="a poster or title image for an opening card")
@@ -84,22 +86,38 @@ def _highlights(args) -> int:
     if not a.render_only:
         from . import programme as prog
         mapping = json.loads(Path(a.pieces).read_text()) if a.pieces else None
+        if mapping is None and a.clips:
+            from . import clips
+            mapping = clips.name_from_folder(out, Path(a.clips))
+            (out / "pieces-from-clips.json").write_text(json.dumps(mapping, indent=1, ensure_ascii=False))
+            print(f"{len(mapping['pieces'])} pieces named from {a.clips}; rejected: {mapping['rejected'] or 'none'}")
         acts = prog.load_programme(Path(a.programme)) if a.programme else []
         h = hl.write(out, hfile, total_s=a.total, excerpt_s=a.excerpt, solo_s=a.solo, finale_s=a.finale,
                      mapping=mapping, acts=acts)
         for s in h["spans"]:
             print(f"  {s['start']:8.1f}-{s['end']:8.1f}  {s['title'][:50]:50s} {s['reason']}")
         print(f"{len(h['spans'])} spans, {h['total_s']} s, in {hfile}")
-    if a.choose_only:
-        return 0
     video = Path(a.video) if a.video else Path(data["video"].get("url") or out.parent / data["video"]["file"])
+    if a.check:
+        if not video.exists():
+            sp.error(f"cannot find the recording at {video}; pass --video")
+        res = hl.check(video, json.loads(hfile.read_text())["spans"], out / "check")
+        for r in res:
+            print(f"  {r['span']:2d} {r['start']:8.1f}-{r['end']:8.1f}  {r['title'][:40]:40s} black: {r['black'] or 'none'}")
+        print(f"contact sheets in {out / 'check'}")
+        if any(r["black"] for r in res):
+            return 1
+    if a.choose_only or (a.check and not a.render_only):
+        return 0
     if not video.exists():
         sp.error(f"cannot find the recording at {video}; pass --video")
     dest = Path(a.output) if a.output else out.parent / "highlights.mp4"
     intro = ({"image": a.intro_image, "lines": a.intro_line, "seconds": a.intro_seconds,
               "sound_from": a.intro_sound_from} if a.intro_image else None)
-    # above 1080p the one-graph render holds every excerpt's frames at once; render in pieces
-    fn = hl.render_segmented if (a.segmented or a.height > 1080) else hl.render
+    # the one-graph render holds every excerpt's frames at once: above 1080p, or with more than
+    # 10 excerpts (15 at 1080p passed 8 GB), render in pieces
+    n_spans = len(json.loads(hfile.read_text())["spans"])
+    fn = hl.render_segmented if (a.segmented or a.height > 1080 or n_spans > 10) else hl.render
     fn(video, hfile, dest, target=mastering.Target(i=a.target), captions=not a.no_captions,
        hwaccel=not a.no_hwaccel, intro=intro, font=a.font, fade_out=a.fade_out, height=a.height)
     return 0

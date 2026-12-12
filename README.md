@@ -45,7 +45,8 @@ avsegmenter highlights analysis --pieces pieces.json --programme acts.json   # 1
 ```
 
 The whole highlights procedure, from naming the pieces to a 4K render conformed from the camera
-cards (`avsegmenter.conform`), is in `docs/highlights.md`.
+cards (`avsegmenter.conform`), with naming the pieces from files cut out of the recording
+(`avsegmenter.clips`, `--clips`) and the check of every span (`--check`), is in `docs/highlights.md`.
 
 `avsegmenter cut` writes one file per part from an analysis, each measured and brought to a
 loudness target, with the treatment the part deserves. A part that is mostly speech is levelled

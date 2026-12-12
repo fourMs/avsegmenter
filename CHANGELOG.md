@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- `avsegmenter.clips` and `highlights --clips DIR`: name the pieces from files cut out of the
+  recording and named by title. Each file is placed by onset-envelope cross-correlation, with the
+  ratio of the best peak to the next one more than 10 s away as the check (a clip under 3 is
+  rejected); each piece takes the title of the clip covering at least 80% of it.
+- `highlights.check` and `highlights --check`: black picture (`blackdetect`) in every span and a
+  contact sheet of each on a grey ground; exits with 1 when a span holds black.
+
+### Changed
+- `highlights` renders excerpt by excerpt above 10 excerpts as well as above 1080p.
+
 - `avsegmenter.conform`: rebuild a vision-mixed programme from the cameras' own cards for chosen
   windows. Every programme frame is labelled with the camera whose frame matches it (offsets
   refined to the frame from the pictures), the shots are cut from the cards at full resolution and

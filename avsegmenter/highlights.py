@@ -187,6 +187,33 @@ def write(analysis: Path, out: Path, **kw) -> dict:
     return h
 
 
+def check(video: Path, spans: list[dict], out_dir: Path, black_s: float = 0.2, pix_th: float = 0.10,
+          every_s: float = 2.0) -> list[dict]:
+    """Look for black picture in every span and draw its contact sheet, before rendering.
+
+    Black: ffmpeg ``blackdetect`` (``black_s`` seconds or more below ``pix_th``). The sheets are
+    one frame every ``every_s`` seconds on a mid-grey ground, since on a black ground a black frame
+    from the stream itself does not show. Returns one entry per span with the black stretches in
+    recording time and the sheet's path."""
+    import re
+    out_dir = Path(out_dir); out_dir.mkdir(parents=True, exist_ok=True)
+    res = []
+    for i, s in enumerate(spans, 1):
+        a, d = float(s["start"]), float(s["end"]) - float(s["start"])
+        err = subprocess.run(["ffmpeg", "-v", "info", "-hide_banner", "-ss", f"{a}", "-t", f"{d}", "-i", str(video),
+                              "-vf", f"blackdetect=d={black_s}:pix_th={pix_th}", "-an", "-f", "null", "-"],
+                             capture_output=True, text=True).stderr
+        black = [(round(a + float(x), 2), round(a + float(y), 2))
+                 for x, y in re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", err)]
+        n = int(d // every_s) + 1
+        sheet = out_dir / f"sheet-{i:02d}.jpg"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{a}", "-t", f"{d}", "-i", str(video), "-vf",
+                        f"fps={1 / every_s},scale=384:-2,pad=iw+8:ih+8:4:4:color=0x808080,"
+                        f"tile={min(n, 5)}x{(n + 4) // 5}:color=0x808080", "-frames:v", "1", str(sheet)], check=True)
+        res.append({"span": i, "title": s.get("title", ""), "start": a, "end": a + d, "black": black, "sheet": str(sheet)})
+    return res
+
+
 FONTS = ("/usr/share/fonts/truetype/ebgaramond/EBGaramond12-Italic.ttf",      # a book face suits a concert
          "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
          "/Library/Fonts/Georgia Italic.ttf", "C:/Windows/Fonts/georgiai.ttf", "C:/Windows/Fonts/arial.ttf")

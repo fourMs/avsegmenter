@@ -16,6 +16,19 @@ general; the numbers in brackets are what that concert used.
   them.
 - A poster or title image for the opening card.
 
+Where the band keeps one file per song, cut by hand from the recording and named by title, those
+files name the pieces better than a programme does:
+
+    avsegmenter highlights analysis --clips path/to/songs --choose-only
+
+places every file in the recording by cross-correlating onset-strength envelopes
+(`avsegmenter.clips`), names each piece after the clip covering at least 80% of it, and writes the
+mapping to `pieces-from-clips.json`. A clip cut from the recording stands far above every other
+position in the correlation (best peak over the best peak more than 10 s away: 5.7 to 14.5 on two
+concerts at Sentralen in 2025); a take of the same song from another concert does not (1.0 to 1.6),
+and a clip under 3 is rejected. Two files on the same span are listed as `duplicates`; choose one
+name and pass the edited file with `--pieces`.
+
 ## 2. Choose
 
     avsegmenter highlights analysis --pieces pieces.json --programme programme.json --choose-only
@@ -38,7 +51,13 @@ writes `highlights.json`, one span per chosen piece, and stops. The rules built 
 ## 3. Check every excerpt before rendering
 
 Nothing in the choice listens to whether the playing is good or looks at who is in the picture.
-For every span:
+
+    avsegmenter highlights analysis --check
+
+draws a contact sheet of every span (one frame every 2 s, on a mid-grey ground) in `check/` and
+runs `blackdetect` over each span; it exits with 1 if any span holds black picture. The grey ground
+matters: on a black ground a stretch where the stream itself went black does not show, which is how
+5.7 s of black reached a draft at Uranienborg in 2025. Then, for every span:
 
 1. Make a contact sheet of the span (one frame every 2 s) and look at it: is the soloist in the
    picture and playing, is the shot steady, is it the piece the caption says?
@@ -68,6 +87,8 @@ span's `reason` field.
 - `--fade-out` sets the closing fade over the applause (5 s; the default 1 s cut the applause off).
 - Loudness: measured after the cut and brought to -16 LUFS with a gain and a limiter that should
   not engage (`docs/loudness.md`).
+- With more than 10 excerpts, or above 1080p, the render goes excerpt by excerpt (below); one graph
+  of 15 excerpts at 1080p passed 8 GB.
 - Number every render (`-v1`, `-v2`, ...), keep each until the next is approved, and copy the
   approved one to the drive with its checksum.
 
@@ -108,5 +129,8 @@ peaks at about 1 GB.
   against 18.9 dB on the recorder beside it): use it to align, never as sound.
 - The excerpt that "starts in the close shot" can start just as the picture cuts away, if the
   shot boundaries were read from a proxy at a low frame rate. Look at the sheet.
+- A piece played with the hall dark (phone lights, a lights-down number) can give an excerpt that
+  is nearly black without tripping `blackdetect`. Look at the sheet and move the span to the one
+  wide shot of the lit stage.
 - Directions from ambiscape's `az` are in degrees; convert before any circular statistic
   (a slip here once reported a directed field as random).
