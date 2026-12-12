@@ -399,7 +399,8 @@ def render_segmented(video: Path, highlights: Path, out: Path, target: mastering
             t_out += seg([(i, d - fade, d), (i + 1, 0.0, fade)], f"{i:02d}-xfade", t_out)
         log(f"  piece {i + 1}/{len(durs)} done")
     lst = tmpdir / "list.txt"
-    lst.write_text("".join(f"file '{p}'\n" for p in pieces))
+    # absolute: ffmpeg's concat reads a relative entry against the list's folder, not the working directory
+    lst.write_text("".join("file '" + str(Path(p).resolve()).replace("'", "'\\''") + "'\n" for p in pieces))
     joined = tmpdir / "joined.mkv"
     subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
                     "-c", "copy", str(joined)], check=True)

@@ -15,6 +15,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Changed
 - `highlights` renders excerpt by excerpt above 10 excerpts as well as above 1080p.
 
+### Fixed
+- `render_segmented` joined nothing when `--output` was a relative path: the concat list held paths
+  relative to the working directory, which ffmpeg reads against the list's own folder.
+
 - `avsegmenter.conform`: rebuild a vision-mixed programme from the cameras' own cards for chosen
   windows. Every programme frame is labelled with the camera whose frame matches it (offsets
   refined to the frame from the pictures), the shots are cut from the cards at full resolution and
