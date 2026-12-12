@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `highlights` renders excerpt by excerpt above 10 excerpts as well as above 1080p.
 
 ### Fixed
+- `highlights --check` without `--render-only` chose the spans anew and overwrote an unedited
+  `highlights.json`; it now checks the spans as they stand.
 - `render_segmented` joined nothing when `--output` was a relative path: the concat list held paths
   relative to the working directory, which ffmpeg reads against the list's own folder.
 

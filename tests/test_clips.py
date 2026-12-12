@@ -32,3 +32,16 @@ def test_check_finds_black_and_draws_a_sheet(tmp_path):
     (a, b), = res[1]["black"]
     assert abs(a - 6) < 0.2 and abs(b - 8) < 0.2
     assert (tmp_path / "c" / "sheet-02.jpg").exists()
+
+
+@pytest.mark.skipif(subprocess.run(["which", "ffmpeg"], capture_output=True).returncode, reason="needs ffmpeg")
+def test_cli_check_leaves_the_spans_alone(tmp_path):
+    import json
+    from avsegmenter import cli
+    v = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x180:d=6", str(v)], check=True)
+    (tmp_path / "segments.json").write_text(json.dumps({"video": {"file": "v.mp4"}, "pieces": []}))
+    spans = {"edited": False, "spans": [{"start": 1, "end": 3, "title": "A"}]}
+    (tmp_path / "highlights.json").write_text(json.dumps(spans))
+    assert cli._highlights([str(tmp_path), "--check", "--video", str(v)]) == 0
+    assert json.loads((tmp_path / "highlights.json").read_text()) == spans

@@ -65,7 +65,7 @@ def _highlights(args) -> int:
     sp.add_argument("--pieces", default=None, help='JSON {"pieces": {"<index>": "<act>"}} naming the pieces by hand; pieces not listed are left out')
     sp.add_argument("--programme", default=None, help="running order (.json or .docx), for the performers of each act named in --pieces")
     sp.add_argument("--clips", default=None, help="a folder of files cut from the recording and named by title; names the pieces from them (writes <out>/pieces-from-clips.json) unless --pieces is given")
-    sp.add_argument("--check", action="store_true", help="look for black picture in every span and draw contact sheets in <out>/check; exit 1 if any span has black")
+    sp.add_argument("--check", action="store_true", help="check the spans of highlights.json as they stand (no new choice): black picture and contact sheets in <out>/check; exit 1 if any span has black")
     sp.add_argument("--choose-only", action="store_true", help="write highlights.json and stop")
     sp.add_argument("--render-only", action="store_true", help="cut highlights.json as it stands")
     sp.add_argument("--segmented", action="store_true", help="render excerpt by excerpt with flat memory (automatic above 1080p or 10 excerpts)")
@@ -83,7 +83,7 @@ def _highlights(args) -> int:
     out = Path(a.out)
     data = json.loads((out / "segments.json").read_text())
     hfile = Path(a.file) if a.file else out / "highlights.json"
-    if not a.render_only:
+    if not (a.render_only or a.check):          # --check looks at the spans as they stand
         from . import programme as prog
         mapping = json.loads(Path(a.pieces).read_text()) if a.pieces else None
         if mapping is None and a.clips:
