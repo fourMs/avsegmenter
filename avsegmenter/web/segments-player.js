@@ -267,7 +267,7 @@
       el('button', { type: 'button', id: 'cs-next', onclick: () => jump(1) }, 'next ›'));
     const panel = el('div', { class: 'cs-detail' });
     const research = researchPanel(data, video, dur, { assetBase });
-    container.append(legend, speakerLegend, stack, ticks, nav, panel, research.box, metadataBox(data));
+    container.append(...[legend, speakerLegend, stack, ticks, nav, panel, research.box, metadataBox(data)].filter(Boolean));  // no speaker legend without turns
     if (/advanced/.test(location.hash)) research.box.open = true;
     const m = /[#&]t=([\d.]+)/.exec(location.hash); if (m) { const jump = () => { video.currentTime = parseFloat(m[1]); }; video.readyState >= 1 ? jump() : video.addEventListener('loadedmetadata', jump, { once: true }); }
 
