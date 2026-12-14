@@ -1,5 +1,7 @@
 # avsegmenter
 
+![A collage of avsegmenter outputs for two example recordings, a pianist and a dancer: the web player in dark mode with its timeline of camera cuts, videogram and waveform coloured by segment, a motiongram, the keyframe of the second piece, a videogram across the width, the parts, pieces and segments as bands with the camera cuts, and the research tracks of level, loudness, spectral centroid, onset rate, quantity of motion, motion vectors, brightness and saturation](docs/img/avsegmenter_readme.png)
+
 Segment audio–video recordings of events (concerts, lectures, PhD defences, panels) into parts,
 pieces, speaker turns and segments, describe each, and export a web player and standard archival
 metadata. It runs locally, and nothing leaves the machine unless asked to.
